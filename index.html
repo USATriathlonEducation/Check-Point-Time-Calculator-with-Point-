@@ -273,7 +273,7 @@
 
         .checkpoint-item {
             display: grid;
-            grid-template-columns: 1fr 90px 36px;
+            grid-template-columns: 1fr 70px 110px 36px;
             gap: 0.5rem;
             align-items: center;
         }
@@ -325,7 +325,7 @@
 
         .checkpoint-builder .builder-labels {
             display: grid;
-            grid-template-columns: 1fr 90px 36px;
+            grid-template-columns: 1fr 70px 110px 36px;
             gap: 0.5rem;
             margin-bottom: 0.4rem;
         }
@@ -524,6 +524,32 @@
             color: var(--text-gray);
             font-weight: 400;
             display: block;
+        }
+
+        .nav-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            margin-top: 0.3rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--bright-blue);
+            text-decoration: none;
+            border: 1px solid var(--bright-blue);
+            border-radius: 4px;
+            padding: 0.15rem 0.5rem;
+            transition: all 0.2s ease;
+        }
+
+        .nav-link:hover {
+            background: var(--bright-blue);
+            color: var(--white);
+        }
+
+        .nav-link svg {
+            width: 12px;
+            height: 12px;
+            fill: currentColor;
         }
 
         .time-fast { color: #28A745; font-weight: 600; }
@@ -768,12 +794,13 @@
                             <div class="builder-labels">
                                 <span>Checkpoint Label</span>
                                 <span>Distance</span>
+                                <span>GPS (lat, long)</span>
                                 <span></span>
                             </div>
                             <div class="checkpoint-list" id="bikeCheckpointList"></div>
                             <button type="button" class="checkpoint-add" onclick="addCheckpoint('bike')">+ Add Bike Checkpoint</button>
                         </div>
-                        <div class="input-hint">Distance is measured from the start of the bike leg, in the bike distance unit selected above.</div>
+                        <div class="input-hint">Distance is measured from the start of the bike leg, in the bike distance unit selected above. GPS is optional — paste coordinates as "lat, long" (e.g. 39.7392, -104.9903) to add a Google Maps navigation link.</div>
                     </div>
                     <div class="form-group">
                         <label>Bike Speed (MPH)</label>
@@ -814,12 +841,13 @@
                             <div class="builder-labels">
                                 <span>Checkpoint Label</span>
                                 <span>Distance</span>
+                                <span>GPS (lat, long)</span>
                                 <span></span>
                             </div>
                             <div class="checkpoint-list" id="runCheckpointList"></div>
                             <button type="button" class="checkpoint-add" onclick="addCheckpoint('run')">+ Add Run Checkpoint</button>
                         </div>
-                        <div class="input-hint">Distance is measured from the start of the run leg, in the run distance unit selected above.</div>
+                        <div class="input-hint">Distance is measured from the start of the run leg, in the run distance unit selected above. GPS is optional — paste coordinates as "lat, long" (e.g. 39.7392, -104.9903) to add a Google Maps navigation link.</div>
                     </div>
                     <div class="form-group">
                         <label>Run Pace (min/mile)</label>
@@ -866,7 +894,7 @@
 
     <script>
         // ---- Checkpoint builder state ----
-        function addCheckpoint(leg, label, distance) {
+        function addCheckpoint(leg, label, distance, gps) {
             const list = document.getElementById(leg + 'CheckpointList');
             const empty = list.querySelector('.checkpoint-empty');
             if (empty) empty.remove();
@@ -876,6 +904,7 @@
             row.innerHTML = `
                 <input type="text" class="cp-label" placeholder="e.g. Aid Station 1" value="${label || ''}">
                 <input type="number" class="cp-distance" placeholder="0" min="0" step="0.1" value="${distance != null ? distance : ''}">
+                <input type="text" class="cp-gps" placeholder="lat, long" value="${gps || ''}">
                 <button type="button" class="checkpoint-remove" title="Remove" onclick="removeCheckpoint(this, '${leg}')">&times;</button>
             `;
             list.appendChild(row);
@@ -897,14 +926,41 @@
             items.forEach((item, idx) => {
                 const labelInput = item.querySelector('.cp-label');
                 const distInput = item.querySelector('.cp-distance');
+                const gpsInput = item.querySelector('.cp-gps');
                 const distance = parseFloat(distInput.value);
                 if (!isNaN(distance)) {
                     const label = labelInput.value.trim() || `Checkpoint ${idx + 1}`;
-                    result.push({ label, distance });
+                    const gps = parseGps(gpsInput ? gpsInput.value : '');
+                    result.push({ label, distance, gps });
                 }
             });
             result.sort((a, b) => a.distance - b.distance);
             return result;
+        }
+
+        // Parse a "lat, long" string into a clean "lat,long" or return null
+        function parseGps(raw) {
+            if (!raw) return null;
+            // Accept comma or whitespace separators; strip extra spaces
+            const parts = raw.trim().split(/[\s,]+/).map(p => parseFloat(p));
+            if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+                const lat = parts[0];
+                const lng = parts[1];
+                if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                    return `${lat},${lng}`;
+                }
+            }
+            return null;
+        }
+
+        // Build a Google Maps directions link to a coordinate
+        function navLink(gps) {
+            if (!gps) return '';
+            const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(gps)}`;
+            return `<a class="nav-link" href="${url}" target="_blank" rel="noopener">
+                        <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+                        Navigate
+                    </a>`;
         }
 
         // Parse time string (MM:SS) to minutes
@@ -1106,7 +1162,7 @@
 
                 bikeRows += `
                     <tr>
-                        <td class="checkpoint-name">${cp.label}<span class="checkpoint-dist">${cp.distance} ${bikeUnit} into bike</span></td>
+                        <td class="checkpoint-name">${cp.label}<span class="checkpoint-dist">${cp.distance} ${bikeUnit} into bike</span>${navLink(cp.gps)}</td>
                         <td class="time-fast">${formatTime(checkpointFast)}<span class="elapsed-note">+${formatDuration(elapsedFast)} on bike</span></td>
                         <td class="time-median">${formatTime(checkpointMedian)}<span class="elapsed-note">+${formatDuration(elapsedMedian)} on bike</span></td>
                         <td class="time-slow">${formatTime(checkpointSlow)}<span class="elapsed-note">+${formatDuration(elapsedSlow)} on bike</span></td>
@@ -1174,7 +1230,7 @@
 
                 runRows += `
                     <tr>
-                        <td class="checkpoint-name">${cp.label}<span class="checkpoint-dist">${cp.distance} ${runUnit} into run</span></td>
+                        <td class="checkpoint-name">${cp.label}<span class="checkpoint-dist">${cp.distance} ${runUnit} into run</span>${navLink(cp.gps)}</td>
                         <td class="time-fast">${formatTime(checkpointFast)}<span class="elapsed-note">+${formatDuration(elapsedFast)} on run</span></td>
                         <td class="time-median">${formatTime(checkpointMedian)}<span class="elapsed-note">+${formatDuration(elapsedMedian)} on run</span></td>
                         <td class="time-slow">${formatTime(checkpointSlow)}<span class="elapsed-note">+${formatDuration(elapsedSlow)} on run</span></td>
@@ -1219,15 +1275,15 @@
 
         // Seed default checkpoints and calculate on load
         document.addEventListener('DOMContentLoaded', function() {
-            // A couple of sensible default bike checkpoints (miles)
-            addCheckpoint('bike', 'Aid Station 1', 10);
-            addCheckpoint('bike', 'Turnaround', 20);
-            addCheckpoint('bike', 'Aid Station 2', 30);
+            // A couple of sensible default bike checkpoints (miles) with example GPS
+            addCheckpoint('bike', 'Aid Station 1', 10, '38.8339, -104.8214');
+            addCheckpoint('bike', 'Turnaround', 20, '38.8500, -104.8000');
+            addCheckpoint('bike', 'Aid Station 2', 30, '');
 
             // A couple of default run checkpoints (miles)
-            addCheckpoint('run', 'Aid Station 1', 2);
-            addCheckpoint('run', 'Turnaround', 5);
-            addCheckpoint('run', 'Aid Station 2', 8);
+            addCheckpoint('run', 'Aid Station 1', 2, '38.8339, -104.8214');
+            addCheckpoint('run', 'Turnaround', 5, '');
+            addCheckpoint('run', 'Aid Station 2', 8, '');
 
             calculateTimeline();
         });
